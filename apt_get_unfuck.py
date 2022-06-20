@@ -5,6 +5,7 @@ import dataclasses
 import datetime
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -73,17 +74,30 @@ def get_packages_cached_by_apt_get_unfuck() -> list[Package]:
 
 def get_packages_in_apt_index(relevant_packages) -> list[Package]:
     packages = []
+    name = version = arch = from_index = None
     for line in (
         subprocess.run(
-            ["apt-cache", "madison", *(pkg.name for pkg in relevant_packages)],
+            ["apt-cache", "show", *(pkg.name for pkg in relevant_packages)],
             check=True,
             stdout=subprocess.PIPE,
         )
         .stdout.decode()
         .splitlines()
     ):
-        name, _, version, _, _, _, arch, _ = line.split()
-        packages.append(Package(name, version, arch))
+        if m := re.match(r"^Package: (.+)", line):
+            name = m.group(1)
+        elif m := re.match(r"^Version: (.+)", line):
+            version = m.group(1)
+        elif m := re.match(r"^Architecture: (.+)", line):
+            arch = m.group(1)
+        elif m := re.match(r"^Filename: (.+)", line):
+            from_index = True
+        elif not line.strip():
+            assert name and version and arch
+            if from_index:
+                packages.append(Package(name, version, arch))
+            name = version = arch = from_index = None
+    assert not (name or version or arch)
     return sorted(packages)
 
 
@@ -119,6 +133,9 @@ def main():
     parser.add_argument(
         "-y", "--yes", action="store_true", help="Execute planned actions"
     )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="List packages in each group"
+    )
     args = parser.parse_args()
     installed_packages = get_currently_installed_packages()
     apt_cached_packages = get_packages_cached_by_apt()
@@ -142,16 +159,28 @@ def main():
     log(f"Of {len(installed_packages)} installed packages:")
     if unfuck_cached_packages:
         log(f"  - {len(unfuck_cached_packages)} already cached by apt-get-unfuck")
+        if args.verbose:
+            for pkg in sorted(unfuck_cached_packages):
+                log(f"    - {pkg.pkgname()}")
     if needed_packages_to_copy:
         log(f"  - {len(needed_packages_to_copy)} to be copied from APT cache")
+        if args.verbose:
+            for pkg in sorted(needed_packages_to_copy):
+                log(f"    - {pkg.pkgname()}")
     if needed_packages_to_download:
         log(
             f"  - {len(needed_packages_to_download)} to be downloaded from package archive"
         )
+        if args.verbose:
+            for pkg in sorted(needed_packages_to_download):
+                log(f"    - {pkg.pkgname()}")
     if needed_packages_to_synthesize:
         log(
             f"  - {len(needed_packages_to_synthesize)} to be synthesized from live system"
         )
+        if args.verbose:
+            for pkg in sorted(needed_packages_to_synthesize):
+                log(f"    - {pkg.pkgname()}")
     if not args.yes:
         return
     for idx, package in enumerate(sorted(needed_packages_to_copy)):
