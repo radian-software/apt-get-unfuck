@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 APT_CACHE_PATH = pathlib.Path("/var/cache/apt/archives")
@@ -30,7 +31,7 @@ class Package:
     arch: str
 
     def filename(self) -> str:
-        return f"{self.name}_{self.version}_{self.arch}.deb"
+        return f"{self.name}_{self.version.replace(':', '%3a')}_{self.arch}.deb"
 
     def pkgname(self) -> str:
         return f"{self.name}:{self.arch}"
@@ -61,7 +62,9 @@ def list_packages_in_dir(dirname: os.PathLike) -> list[Package]:
         components = path.name.removesuffix(".deb").split("_")
         if len(components) != 3:
             continue
-        packages.append(Package(*components))
+        name, version, arch = components
+        version = version.replace("%3a", ":")
+        packages.append(Package(name, version, arch))
     return sorted(packages)
 
 
@@ -128,7 +131,16 @@ def download_packages(packages: list[Package]):
 
 
 def synthesize_package(package: Package):
-    subprocess.run(["dpkg-repack", f"--arch={package.arch}", "--tag=none"], check=True)
+    with tempfile.TemporaryDirectory() as dirname:
+        subprocess.run(
+            ["dpkg-repack", f"--arch={package.arch}", "--tag=none", package.pkgname()],
+            check=True,
+            cwd=dirname,
+        )
+        shutil.copyfile(
+            next(pathlib.Path(dirname).iterdir()),
+            APT_GET_UNFUCK_CACHE_PATH / package.filename(),
+        )
 
 
 def main():
@@ -137,7 +149,7 @@ def main():
         "-y", "--yes", action="store_true", help="Execute planned actions"
     )
     parser.add_argument(
-        "-v", "--verbose", action="store_true", help="List packages in each group"
+        "-v", "--verbose", action="count", default=0, help="List packages in each group"
     )
     args = parser.parse_args()
     installed_packages = get_currently_installed_packages()
@@ -162,26 +174,26 @@ def main():
     log(f"Of {len(installed_packages)} installed packages:")
     if unfuck_cached_packages:
         log(f"  - {len(unfuck_cached_packages)} already cached by apt-get-unfuck")
-        if args.verbose:
+        if args.verbose >= 2:
             for pkg in sorted(unfuck_cached_packages):
                 log(f"    - {pkg.constraint()}")
     if needed_packages_to_copy:
         log(f"  - {len(needed_packages_to_copy)} to be copied from APT cache")
-        if args.verbose:
+        if args.verbose >= 1:
             for pkg in sorted(needed_packages_to_copy):
                 log(f"    - {pkg.constraint()}")
     if needed_packages_to_download:
         log(
             f"  - {len(needed_packages_to_download)} to be downloaded from package archive"
         )
-        if args.verbose:
+        if args.verbose >= 1:
             for pkg in sorted(needed_packages_to_download):
                 log(f"    - {pkg.constraint()}")
     if needed_packages_to_synthesize:
         log(
             f"  - {len(needed_packages_to_synthesize)} to be synthesized from live system"
         )
-        if args.verbose:
+        if args.verbose >= 1:
             for pkg in sorted(needed_packages_to_synthesize):
                 log(f"    - {pkg.constraint()}")
     if not args.yes:
