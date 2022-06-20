@@ -78,54 +78,9 @@ def get_packages_cached_by_apt_get_unfuck() -> list[Package]:
 def get_packages_in_apt_index(relevant_packages) -> list[Package]:
     packages = []
     name = version = arch = from_index = None
-    # First pass: get accurate list of which packages were installed
-    # from archives and which manually
-    log(f"Extracting a lot of information from apt-cache, one moment...")
     for line in (
         subprocess.run(
-            ["apt-cache", "dump"],
-            check=True,
-            stdout=subprocess.PIPE,
-        )
-        .stdout.decode()
-        .splitlines()
-    ):
-        if not line.startswith(" "):
-            if name and version and from_index:
-                packages.append(Package(name, version, arch))
-            name = version = arch = from_index = None
-        if m := re.match(r"^Package: (.+?):(.+)", line):
-            name = m.group(1)
-            arch = m.group(2)
-        elif m := re.match(r"^Package: (.+)", line):
-            name = m.group(1)
-            arch = "all"  # maybe
-        elif m := re.match(r"^ +Version: (.+)", line):
-            if version:
-                assert name and version and arch
-                if from_index:
-                    packages.append(Package(name, version, arch))
-                version = from_index = None
-            version = m.group(1)
-        elif m := re.match(r"^ +File: (.+)", line):
-            from_index = m.group(1) != "/var/lib/dpkg/status"
-    # Second pass: identify correct architectures as apt-cache dump
-    # does not include them
-    relevant_package_names = set(pkg.name for pkg in relevant_packages)
-    ambiguous_packages = set(
-        pkg.pkgname()
-        for pkg in packages
-        if pkg.arch == "all" and pkg.name in relevant_package_names
-    )
-    name = version = arch = None
-    real_architectures = {}
-    for line in (
-        subprocess.run(
-            [
-                "apt-cache",
-                "show",
-                *ambiguous_packages,
-            ],
+            ["apt-cache", "show", *(pkg.pkgname() for pkg in relevant_packages)],
             check=True,
             stdout=subprocess.PIPE,
         )
@@ -138,21 +93,14 @@ def get_packages_in_apt_index(relevant_packages) -> list[Package]:
             version = m.group(1)
         elif m := re.match(r"^Architecture: (.+)", line):
             arch = m.group(1)
+        elif m := re.match(r"^Installed-Size: (.+)", line):
+            from_index = True
         elif not line.strip():
             assert name and version and arch
-            if arch != "all":
-                real_architectures[name, version] = arch
-            name = version = arch = None
-    packages = [
-        Package(
-            pkg.name,
-            pkg.version,
-            pkg.arch if pkg.arch != "all"
-            # Maybe need to correct architecture
-            else real_architectures.get((pkg.name, pkg.version), pkg.arch),
-        )
-        for pkg in packages
-    ]
+            if from_index:
+                packages.append(Package(name, version, arch))
+            name = version = arch = from_index = None
+    assert not (name or version or arch)
     return sorted(packages)
 
 
