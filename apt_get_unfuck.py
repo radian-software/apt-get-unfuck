@@ -93,8 +93,8 @@ def get_packages_in_apt_index(relevant_packages) -> list[Package]:
             version = m.group(1)
         elif m := re.match(r"^Architecture: (.+)", line):
             arch = m.group(1)
-        elif m := re.match(r"^Installed-Size: (.+)", line):
-            from_index = True
+        elif m := re.match(r"^Filename: (.+)", line):
+            from_index = m.group(1) != "/var/lib/dpkg/status"
         elif not line.strip():
             assert name and version and arch
             if from_index:
