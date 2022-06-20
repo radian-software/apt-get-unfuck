@@ -75,32 +75,46 @@ def get_packages_cached_by_apt_get_unfuck() -> list[Package]:
     return list_packages_in_dir(APT_GET_UNFUCK_CACHE_PATH)
 
 
-def get_packages_in_apt_index(relevant_packages) -> list[Package]:
+def get_packages_in_apt_index() -> list[Package]:
+    cur_arch = (
+        subprocess.run(
+            ["dpkg-architecture", "-q", "DEB_BUILD_ARCH"],
+            check=True,
+            stdout=subprocess.PIPE,
+        )
+        .stdout.decode()
+        .strip()
+    )
     packages = []
     name = version = arch = from_index = None
     for line in (
         subprocess.run(
-            ["apt-cache", "show", *(pkg.pkgname() for pkg in relevant_packages)],
+            ["apt-cache", "dump"],
             check=True,
             stdout=subprocess.PIPE,
         )
         .stdout.decode()
         .splitlines()
     ):
-        if m := re.match(r"^Package: (.+)", line):
-            name = m.group(1)
-        elif m := re.match(r"^Version: (.+)", line):
-            version = m.group(1)
-        elif m := re.match(r"^Architecture: (.+)", line):
-            arch = m.group(1)
-        elif m := re.match(r"^Installed-Size: (.+)", line):
-            from_index = True
-        elif not line.strip():
-            assert name and version and arch
-            if from_index:
+        if not line.startswith(" "):
+            if name and version and from_index:
                 packages.append(Package(name, version, arch))
             name = version = arch = from_index = None
-    assert not (name or version or arch)
+        if m := re.match(r"^Package: (.+?):(.+)", line):
+            name = m.group(1)
+            arch = m.group(2)
+        elif m := re.match(r"^Package: (.+)", line):
+            name = m.group(1)
+            arch = cur_arch
+        elif m := re.match(r"^ +Version: (.+)", line):
+            if version:
+                assert name and version and arch
+                if from_index:
+                    packages.append(Package(name, version, arch))
+                version = from_index = None
+            version = m.group(1)
+        elif m := re.match(r"^ +File:", line):
+            from_index = True
     return sorted(packages)
 
 
@@ -143,7 +157,7 @@ def main():
     installed_packages = get_currently_installed_packages()
     apt_cached_packages = get_packages_cached_by_apt()
     unfuck_cached_packages = get_packages_cached_by_apt_get_unfuck()
-    indexed_packages = get_packages_in_apt_index(installed_packages)
+    indexed_packages = get_packages_in_apt_index()
     needed_packages = set(installed_packages) - set(unfuck_cached_packages)
     needed_packages_to_copy = set(needed_packages) & set(apt_cached_packages)
     needed_packages_to_download = (
