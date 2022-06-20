@@ -33,6 +33,9 @@ class Package:
         return f"{self.name}_{self.version}_{self.arch}.deb"
 
     def pkgname(self) -> str:
+        return f"{self.name}:{self.arch}"
+
+    def constraint(self) -> str:
         return f"{self.name}:{self.arch}={self.version}"
 
 
@@ -77,7 +80,7 @@ def get_packages_in_apt_index(relevant_packages) -> list[Package]:
     name = version = arch = from_index = None
     for line in (
         subprocess.run(
-            ["apt-cache", "show", *(pkg.name for pkg in relevant_packages)],
+            ["apt-cache", "show", *(pkg.pkgname() for pkg in relevant_packages)],
             check=True,
             stdout=subprocess.PIPE,
         )
@@ -112,7 +115,7 @@ def copy_package_from_apt_cache(package: Package):
 def download_packages(packages: list[Package]):
     try:
         subprocess.run(
-            ["apt-get", "download", *(pkg.pkgname() for pkg in packages)],
+            ["apt-get", "download", *(pkg.constraint() for pkg in packages)],
             check=True,
             cwd=APT_GET_UNFUCK_CACHE_PATH,
         )
@@ -161,31 +164,31 @@ def main():
         log(f"  - {len(unfuck_cached_packages)} already cached by apt-get-unfuck")
         if args.verbose:
             for pkg in sorted(unfuck_cached_packages):
-                log(f"    - {pkg.pkgname()}")
+                log(f"    - {pkg.constraint()}")
     if needed_packages_to_copy:
         log(f"  - {len(needed_packages_to_copy)} to be copied from APT cache")
         if args.verbose:
             for pkg in sorted(needed_packages_to_copy):
-                log(f"    - {pkg.pkgname()}")
+                log(f"    - {pkg.constraint()}")
     if needed_packages_to_download:
         log(
             f"  - {len(needed_packages_to_download)} to be downloaded from package archive"
         )
         if args.verbose:
             for pkg in sorted(needed_packages_to_download):
-                log(f"    - {pkg.pkgname()}")
+                log(f"    - {pkg.constraint()}")
     if needed_packages_to_synthesize:
         log(
             f"  - {len(needed_packages_to_synthesize)} to be synthesized from live system"
         )
         if args.verbose:
             for pkg in sorted(needed_packages_to_synthesize):
-                log(f"    - {pkg.pkgname()}")
+                log(f"    - {pkg.constraint()}")
     if not args.yes:
         return
     for idx, package in enumerate(sorted(needed_packages_to_copy)):
         log(
-            f"{get_timestamp()} [{idx+1}/{len(needed_packages_to_copy)}] COPY {package.pkgname()}"
+            f"{get_timestamp()} [{idx+1}/{len(needed_packages_to_copy)}] COPY {package.constraint()}"
         )
         copy_package_from_apt_cache(package)
     if needed_packages_to_download:
@@ -195,7 +198,7 @@ def main():
         download_packages(sorted(needed_packages_to_download))
     for idx, package in enumerate(sorted(needed_packages_to_synthesize)):
         log(
-            f"{get_timestamp()} [{idx+1}/{len(needed_packages_to_synthesize)}] SYNTHESIZE {package.pkgname()}"
+            f"{get_timestamp()} [{idx+1}/{len(needed_packages_to_synthesize)}] SYNTHESIZE {package.constraint()}"
         )
         synthesize_package(package)
 
