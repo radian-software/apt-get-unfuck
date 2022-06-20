@@ -12,6 +12,11 @@ rm -rf tmp
 mkdir -p tmp/pkg/usr/bin
 cp -T ../apt_get_unfuck.py tmp/pkg/usr/bin/apt-get-unfuck
 
+mkdir -p tmp/pkg/apt.conf.d
+tee tmp/pkg/apt.conf.d/99-apt-get-unfuck <<EOF >/dev/null
+
+EOF
+
 mkdir -p tmp/pkg/DEBIAN
 tee tmp/pkg/DEBIAN/control <<EOF >/dev/null
 Package: apt-get-unfuck
