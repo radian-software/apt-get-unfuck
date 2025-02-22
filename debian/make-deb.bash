@@ -26,7 +26,7 @@ Priority: optional
 Architecture: all
 Maintainer: Radian LLC <contact+apt-get-unfuck@radian.codes>
 Description: Automatically checkpoint and restore installed Debian packages
-Depends: python3
+Depends: python3, apt, dpkg-repack
 EOF
 
 mkdir -p "out/${VERSION}"

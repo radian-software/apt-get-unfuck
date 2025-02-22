@@ -13,7 +13,7 @@ import tempfile
 
 
 APT_CACHE_PATH = pathlib.Path("/var/cache/apt/archives")
-APT_GET_UNFUCK_CACHE_PATH = pathlib.Path.home() / ".local" / "share" / "apt-get-unfuck"
+APT_GET_UNFUCK_CACHE_PATH = pathlib.Path("/var/lib/apt-get-unfuck")
 
 
 def log(msg):
@@ -73,9 +73,10 @@ def get_packages_cached_by_apt() -> list[Package]:
 
 
 def get_packages_cached_by_apt_get_unfuck() -> list[Package]:
-    if not APT_GET_UNFUCK_CACHE_PATH.is_dir():
+    pkg_dir = APT_GET_UNFUCK_CACHE_PATH / "packages"
+    if not pkg_dir.is_dir():
         return []
-    return list_packages_in_dir(APT_GET_UNFUCK_CACHE_PATH)
+    return list_packages_in_dir(pkg_dir)
 
 
 def get_packages_in_apt_index(relevant_packages) -> list[Package]:
