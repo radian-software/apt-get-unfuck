@@ -1,5 +1,10 @@
 # apt-get unfuck
 
+(Warning: not actually finished. Speculative documentation here. Never
+likely to be finished either, because I realized I could just use
+BTRFS snapshots instead. And then I realized I could just run Arch,
+btw.)
+
 Did you ever fuck up your system with `apt-get` and wish you could
 just run `apt-get unfuck` and have everything go back to working? Well
 then this is the tool for you.
